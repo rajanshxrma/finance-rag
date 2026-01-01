@@ -82,4 +82,37 @@ class QueryCache:
             self.total_misses = 0
 
 
+class EmbeddingCache:
+    """cache for computed embeddings to avoid re-embedding identical text"""
 
+    def __init__(self, max_size=512):
+        self.max_size = max_size
+        self._cache = OrderedDict()
+        self._lock = threading.Lock()
+        self.saved_api_calls = 0
+
+    def _make_key(self, text):
+        return hashlib.sha256(text.encode()).hexdigest()
+
+    def get(self, text):
+        key = self._make_key(text)
+        with self._lock:
+            if key in self._cache:
+                self._cache.move_to_end(key)
+                self.saved_api_calls += 1
+                return self._cache[key]
+            return None
+
+    def put(self, text, embedding):
+        key = self._make_key(text)
+        with self._lock:
+            if len(self._cache) >= self.max_size:
+                self._cache.popitem(last=False)
+            self._cache[key] = embedding
+
+    def get_stats(self):
+        with self._lock:
+            return {
+                "cached_embeddings": len(self._cache),
+                "saved_api_calls": self.saved_api_calls,
+            }

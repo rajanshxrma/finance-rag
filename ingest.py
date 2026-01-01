@@ -1,12 +1,12 @@
 import openai
 from supabase import create_client
 from config import settings
-
+from cache import EmbeddingCache
 
 # lazy init
 _openai_client = None
 _supabase_client = None
-
+_embedding_cache = EmbeddingCache(max_size=512)
 
 
 def _get_openai():
@@ -29,14 +29,28 @@ def embed_texts(texts, batch_size=100):
     embeddings = [None] * len(texts)
     uncached_indices = []
 
-    for start in range(0, len(texts), batch_size):
-        batch = texts[start:start + batch_size]
+    # check cache first
+    for i, text in enumerate(texts):
+        cached = _embedding_cache.get(text)
+        if cached is not None:
+            embeddings[i] = cached
+        else:
+            uncached_indices.append(i)
+
+    # batch embed uncached texts
+    for start in range(0, len(uncached_indices), batch_size):
+        batch_indices = uncached_indices[start:start + batch_size]
+        batch_texts = [texts[i] for i in batch_indices]
+
         response = client.embeddings.create(
             model=settings.EMBEDDING_MODEL,
-            input=batch,
+            input=batch_texts,
         )
-        for j, embedding_obj in enumerate(response.data):
-            embeddings[start + j] = embedding_obj.embedding
+
+        for j, idx in enumerate(batch_indices):
+            embedding = response.data[j].embedding
+            embeddings[idx] = embedding
+            _embedding_cache.put(texts[idx], embedding)
 
     return embeddings
 
@@ -80,4 +94,5 @@ def ingest_pdf(file_path, chunk_size=None, overlap=None):
     return stored
 
 
-
+def get_embedding_cache_stats():
+    return _embedding_cache.get_stats()
