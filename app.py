@@ -2,8 +2,8 @@ import streamlit as st
 import tempfile
 import time
 import os
-from ingest import ingest_pdf
-from retriever import retrieve
+from ingest import ingest_pdf, get_embedding_cache_stats
+from retriever import retrieve, get_retriever_cache_stats
 from generator import generate_answer
 from config import settings
 
@@ -39,7 +39,21 @@ with st.sidebar:
                 finally:
                     os.unlink(tmp_path)
 
-
+    st.divider()
+    st.header("Cache Stats")
+    
+    # retreiver stats
+    retriever_stats = get_retriever_cache_stats()
+    st.subheader("Query Cache")
+    st.metric("Hits", retriever_stats["hits"])
+    st.metric("Misses", retriever_stats["misses"])
+    st.metric("Hit Rate", f"{retriever_stats['hit_rate'] * 100:.1f}%")
+    
+    # embedding stats
+    emb_stats = get_embedding_cache_stats()
+    st.subheader("Embedding Cache")
+    st.metric("Cached", emb_stats["cached_embeddings"])
+    st.metric("Saved API Calls", emb_stats["saved_api_calls"])
 
 # chat interface
 if "messages" not in st.session_state:
